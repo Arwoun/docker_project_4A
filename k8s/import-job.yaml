@@ -1,0 +1,28 @@
+# Job ponctuel : charge le CSV dans MongoDB puis se termine (équivalent du service "importer").
+# Le CSV est fourni par un ConfigMap monté dans /data (créé au déploiement, voir README).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ai-jobs-importer
+  namespace: ai-jobs
+spec:
+  backoffLimit: 4            # réessaie si MongoDB n'est pas encore prêt
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: importer
+          image: ai-jobs-app:1.0
+          imagePullPolicy: IfNotPresent   # utilise l'image locale (minikube), pas un registre
+          command: ["python", "import_data.py"]
+          envFrom:
+            - secretRef: { name: ai-jobs-secret }
+            - configMapRef: { name: ai-jobs-config }
+          volumeMounts:
+            - name: csv
+              mountPath: /data
+              readOnly: true
+      volumes:
+        - name: csv
+          configMap:
+            name: ai-jobs-csv      # créé par : kubectl create configmap ai-jobs-csv --from-file=...
