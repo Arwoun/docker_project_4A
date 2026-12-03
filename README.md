@@ -1,0 +1,60 @@
+# Projet Docker 4A - Marché de l'emploi IA 2025-2026
+
+Application **Streamlit** lisant une base **MongoDB**, orchestrées par **Docker Compose**.
+
+```
+Navigateur -> app (Streamlit :8501) --réseau Docker "backend"--> mongo (MongoDB 7) -> volume mongo_data
+                                          ^ importer (one-shot : CSV -> MongoDB)
+```
+
+## Prérequis
+- Docker (Desktop ou Engine) avec le plugin Compose v2. Rien d'autre (pas de MongoDB/Python local).
+- Le fichier `data/ai_jobs_market_2025_2026.csv` (dataset fourni) dans le dossier `data/`.
+
+## Lancement
+```bash
+cp .env.example .env        # Windows : copy .env.example .env  puis modifier MONGO_PASSWORD
+docker compose up -d --build
+docker compose ps           # mongo = healthy, importer = Exited (0), app = running
+```
+Ouvrir http://localhost:8501
+
+Ordre de démarrage : `mongo` (healthcheck) -> `importer` (charge le CSV puis s'arrête) -> `app`.
+
+## Commandes utiles
+| Action | Commande |
+|---|---|
+| Logs | `docker compose logs -f app` / `docker compose logs importer` |
+| Ré-importer le CSV (idempotent) | `docker compose run --rm importer` |
+| Compter les documents | `docker compose exec mongo mongosh -u $MONGO_USER -p $MONGO_PASSWORD --authenticationDatabase admin ai_jobs --eval "db.jobs.countDocuments()"` |
+| Arrêt (données conservées) | `docker compose down` |
+| Redémarrage | `docker compose up -d` |
+
+## Reconstruction complète (test T8)
+```bash
+docker compose down -v --rmi local   # supprime conteneurs, volume (DONNÉES), images
+docker compose up -d --build
+```
+
+## Persistance (test T7)
+`docker compose down` puis `docker compose up -d` : le dashboard affiche toujours les offres
+(volume nommé `mongo_data`). Seul `down -v` efface les données.
+
+## Structure
+```
+data/                      CSV source (monté en lecture seule dans l'importer)
+app/                       app.py, db.py, import_data.py, requirements.txt, Dockerfile
+database/scripts_initialisation/01_init.js   index unique, exécuté au 1er démarrage de mongo
+compose.yaml  .env.example  rapport/
+```
+
+## Choix techniques
+- **MongoDB** : offres = documents autonomes, `required_skills` est un tableau natif (pas de table de jointure), schéma souple. Limite : jointures/contraintes d'intégrité moins naturelles qu'en SQL.
+- **Réseau** : l'app joint `mongo` par son nom de service (DNS Docker), aucune IP codée en dur. Le port 27017 n'est pas publié.
+- **Secrets** : dans `.env` (ignoré par git) ; `.env.example` ne contient que des valeurs factices.
+
+## Dépannage
+- *CSV introuvable* : vérifier le nom exact dans `data/`.
+- *Dashboard vide* : `docker compose logs importer`, puis `docker compose run --rm importer`.
+- *Changement de mot de passe sans effet* : l'utilisateur root n'est créé qu'à la 1re initialisation -> `docker compose down -v`.
+- *Port 8501 occupé* : changer `APP_PORT` dans `.env`.

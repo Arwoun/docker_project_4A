@@ -1,0 +1,73 @@
+name: ai-jobs
+
+x-app-build: &app-build
+  build:
+    context: ./app
+  image: ai-jobs-app:1.0
+
+services:
+  # ---------- Base de données ----------
+  mongo:
+    image: mongo:7.0
+    container_name: ai-jobs-mongo
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD}
+      MONGO_INITDB_DATABASE: ${MONGO_DB}
+    volumes:
+      - mongo_data:/data/db            # persistance des données
+      - ./database/scripts_initialisation:/docker-entrypoint-initdb.d:ro
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    # Pas de "ports:" : la base n'est joignable que depuis le réseau Docker.
+
+  # ---------- Import ponctuel du CSV vers MongoDB ----------
+  importer:
+    <<: *app-build
+    container_name: ai-jobs-importer
+    command: ["python", "import_data.py"]
+    restart: "no"
+    environment: &db-env
+      MONGO_HOST: mongo                # nom de service = DNS Docker (pas d'IP codée en dur)
+      MONGO_PORT: 27017
+      MONGO_USER: ${MONGO_USER}
+      MONGO_PASSWORD: ${MONGO_PASSWORD}
+      MONGO_DB: ${MONGO_DB}
+      CSV_PATH: /data/ai_jobs_market_2025_2026.csv
+    volumes:
+      - ./data:/data:ro
+    networks:
+      - backend
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  # ---------- Interface Web ----------
+  app:
+    <<: *app-build
+    container_name: ai-jobs-app
+    restart: unless-stopped
+    environment: *db-env
+    ports:
+      - "${APP_PORT:-8501}:8501"
+    networks:
+      - backend
+    depends_on:
+      mongo:
+        condition: service_healthy
+      importer:
+        condition: service_completed_successfully
+
+networks:
+  backend:
+    driver: bridge
+
+volumes:
+  mongo_data:
