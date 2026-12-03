@@ -1,0 +1,14 @@
+# Expose Streamlit hors du cluster via un NodePort (accès navigateur).
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-jobs-app
+  namespace: ai-jobs
+spec:
+  type: NodePort
+  selector:
+    app: ai-jobs-app
+  ports:
+    - port: 8501
+      targetPort: 8501
+      nodePort: 30085
