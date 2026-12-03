@@ -1,0 +1,14 @@
+# Service interne : expose MongoDB sous le nom DNS "mongo" dans le cluster.
+# ClusterIP = joignable uniquement depuis l'intérieur du cluster (pas publié).
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongo
+  namespace: ai-jobs
+spec:
+  type: ClusterIP
+  selector:
+    app: mongo
+  ports:
+    - port: 27017
+      targetPort: 27017
