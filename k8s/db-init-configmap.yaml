@@ -1,0 +1,13 @@
+# Script exécuté au tout premier démarrage de MongoDB (dossier /docker-entrypoint-initdb.d).
+# Crée la collection et un index unique sur job_id.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mongo-init
+  namespace: ai-jobs
+data:
+  01_init.js: |
+    db = db.getSiblingDB(process.env.MONGO_INITDB_DATABASE || "ai_jobs");
+    db.createCollection("jobs");
+    db.jobs.createIndex({ job_id: 1 }, { unique: true });
+    print("Init : collection 'jobs' prete.");
