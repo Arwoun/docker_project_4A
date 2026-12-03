@@ -1,0 +1,12 @@
+# Stockage persistant pour MongoDB : les données survivent à la suppression du Pod.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mongo-pvc
+  namespace: ai-jobs
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
