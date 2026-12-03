@@ -1,0 +1,5 @@
+# Isole tout le projet dans un espace de noms dédié.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ai-jobs
