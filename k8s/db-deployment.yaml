@@ -1,0 +1,50 @@
+# MongoDB : 1 réplique (base avec état). Les identifiants viennent du Secret,
+# les données du PVC, le script d'init du ConfigMap.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mongo
+  namespace: ai-jobs
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mongo
+  template:
+    metadata:
+      labels:
+        app: mongo
+    spec:
+      containers:
+        - name: mongo
+          image: mongo:7.0
+          ports:
+            - containerPort: 27017
+          env:
+            - name: MONGO_INITDB_ROOT_USERNAME
+              valueFrom:
+                secretKeyRef: { name: ai-jobs-secret, key: MONGO_USER }
+            - name: MONGO_INITDB_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: ai-jobs-secret, key: MONGO_PASSWORD }
+            - name: MONGO_INITDB_DATABASE
+              valueFrom:
+                secretKeyRef: { name: ai-jobs-secret, key: MONGO_DB }
+          volumeMounts:
+            - name: data
+              mountPath: /data/db
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+          readinessProbe:
+            exec:
+              command: ["mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: mongo-pvc
+        - name: init
+          configMap:
+            name: mongo-init
