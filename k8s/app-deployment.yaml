@@ -1,0 +1,33 @@
+# Application Streamlit. Lit MongoDB via le Service "mongo". Image construite localement.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-jobs-app
+  namespace: ai-jobs
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ai-jobs-app
+  template:
+    metadata:
+      labels:
+        app: ai-jobs-app
+    spec:
+      containers:
+        - name: app
+          image: ai-jobs-app:1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8501
+          envFrom:
+            - secretRef: { name: ai-jobs-secret }
+            - configMapRef: { name: ai-jobs-config }
+          readinessProbe:
+            httpGet: { path: /_stcore/health, port: 8501 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /_stcore/health, port: 8501 }
+            initialDelaySeconds: 30
+            periodSeconds: 15
