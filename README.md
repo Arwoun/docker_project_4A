@@ -40,12 +40,27 @@ docker compose up -d --build
 `docker compose down` puis `docker compose up -d` : le dashboard affiche toujours les offres
 (volume nommé `mongo_data`). Seul `down -v` efface les données.
 
-## Structure
+## Structure du projet
 ```
-data/                      CSV source (monté en lecture seule dans l'importer)
-app/                       app.py, db.py, import_data.py, requirements.txt, Dockerfile
-database/scripts_initialisation/01_init.js   index unique, exécuté au 1er démarrage de mongo
-compose.yaml  .env.example  rapport/
+docker_project_4A/
+├── app/                       # Image applicative (Streamlit)
+│   ├── app.py                 # Dashboard : KPI, filtres, graphiques, analyses
+│   ├── db.py                  # Connexion MongoDB (via variables d'environnement)
+│   ├── import_data.py         # Import CSV -> MongoDB (nettoyage, idempotent)
+│   ├── requirements.txt       # Dépendances Python
+│   ├── Dockerfile             # Construction de l'image de l'application
+│   └── .dockerignore
+├── data/
+│   └── ai_jobs_market_2025_2026.csv   # Dataset source (lu par l'importer)
+├── database/
+│   └── scripts_initialisation/
+│       └── 01_init.js         # Collection + index unique (1er démarrage mongo)
+├── rapport/
+│   └── Trame_Rapport.md       # Trame du rapport PDF
+├── compose.yaml               # Orchestration des services : mongo, importer, app
+├── .env.example               # Variables d'environnement (sans secret réel)
+├── .gitignore
+└── README.md
 ```
 
 ## Choix techniques
