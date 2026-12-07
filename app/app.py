@@ -29,6 +29,13 @@ def load_data() -> pd.DataFrame:
     return pd.DataFrame(docs)
 
 
+@st.cache_data(ttl=60)
+def load_import_log():
+    """Dernier compte rendu de nettoyage écrit par l'import (collection import_log)."""
+    log = get_collection(client()).database["import_log"]
+    return log.find_one({}, {"_id": 0}, sort=[("imported_at", -1)])
+
+
 def fmt(v, suffix=""):
     return "n/a" if pd.isna(v) else f"{v:,.0f}{suffix}".replace(",", " ")
 
@@ -80,6 +87,41 @@ télétravail, secteurs, compétences et demande.
     st.info("⚠️ Dataset pédagogique : les résultats ne constituent pas un recensement exhaustif du marché réel.")
     with st.expander("Aperçu des données"):
         st.dataframe(df.head(50), use_container_width=True)
+
+    # Contrôle qualité : ce que le nettoyage a trouvé lors du dernier import
+    st.subheader("✅ Contrôle qualité du dernier import")
+    rapport = load_import_log()
+    if rapport is None:
+        st.info("Aucun compte rendu d'import trouvé (collection `import_log` vide).")
+    else:
+        avant = rapport.get("rows_before", 0)
+        apres = rapport.get("rows_after", 0)
+        q1, q2, q3 = st.columns(3)
+        q1.metric("Lignes lues dans le CSV", avant)
+        q2.metric("Lignes importées", apres)
+        q3.metric("Lignes retirées", avant - apres)
+
+        manquantes = sum(rapport.get("missing_values", {}).values())
+        hors_plage = sum(rapport.get("out_of_bounds_values", {}).values())
+        controles = [
+            ["Valeurs manquantes", manquantes, "Comptées"],
+            ["Doublons de job_id", rapport.get("duplicate_job_id", 0), "Supprimés"],
+            ["Valeurs hors plage (mois, score...)", hors_plage, "Lignes retirées"],
+            ["Expérience incohérente avec le niveau", rapport.get("experience_inconsistent", 0), "Signalées"],
+            ["Compétences en double dans une offre", rapport.get("rows_with_duplicate_skill", 0), "Doublon retiré"],
+            ["Salaire hors de la fourchette min/max", rapport.get("salary_out_of_range", 0), "Signalés"],
+            ["Erreurs sur salary_tier", rapport.get("salary_tier_mismatch", 0), "Vérifiées"],
+            ["Erreurs sur is_senior", rapport.get("is_senior_mismatch", 0), "Vérifiées"],
+            ["Erreurs sur is_remote_friendly", rapport.get("is_remote_friendly_mismatch", 0), "Vérifiées"],
+            ["Localisation « Global »", rapport.get("global_location_rows", 0), "Signalées"],
+            ["Ville Remote avec travail sur site", rapport.get("location_inconsistent", 0), "Signalées"],
+        ]
+        tableau = pd.DataFrame(controles, columns=["Contrôle", "Nombre d'offres", "Traitement"])
+        st.dataframe(tableau, use_container_width=True, hide_index=True)
+        date = rapport.get("imported_at")
+        if date is not None:
+            st.caption(f"Import du {date:%d/%m/%Y à %H:%M} (UTC) · "
+                       f"{rapport.get('total_in_collection', apres)} offres dans la collection `jobs`.")
 
 if filtered.empty:
     for t in (tab_dash, tab_analysis):
