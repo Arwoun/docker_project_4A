@@ -54,7 +54,14 @@ services:
     <<: *app-build
     container_name: ai-jobs-app
     restart: unless-stopped
-    environment: *db-env
+    environment:
+      <<: *db-env
+      # Assistant IA : modèle local (Ollama) ou en ligne (OpenRouter), voir .env
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+      OLLAMA_BASE_URL: http://ollama:11434/v1
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-openrouter/free}
     ports:
       - "${APP_PORT:-8501}:8501"
     networks:
@@ -65,9 +72,42 @@ services:
       importer:
         condition: service_completed_successfully
 
+  # ---------- Assistant IA local (optionnel, profil "ia") ----------
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ai-jobs-ollama
+    profiles: ["ia"]
+    restart: unless-stopped
+    volumes:
+      - ollama_models:/root/.ollama      # le modèle téléchargé est conservé
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    # Pas de "ports:" : seul le conteneur app interroge le modèle.
+
+  # Télécharge le modèle une seule fois (≈ 2 Go pour qwen2.5:3b), puis s'arrête
+  ollama-pull:
+    image: ollama/ollama:latest
+    container_name: ai-jobs-ollama-pull
+    profiles: ["ia"]
+    restart: "no"
+    entrypoint: ["ollama", "pull", "${OLLAMA_MODEL:-qwen2.5:3b}"]
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    networks:
+      - backend
+    depends_on:
+      ollama:
+        condition: service_healthy
+
 networks:
   backend:
     driver: bridge
 
 volumes:
   mongo_data:
+  ollama_models:
