@@ -1,9 +1,12 @@
 """Dashboard Streamlit - Marché de l'emploi IA 2025-2026 (données lues dans MongoDB)."""
+import json
+
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 from pymongo.errors import PyMongoError
 
+import agent as ag
 from db import get_client, get_collection
 
 st.set_page_config(page_title="Marché de l'emploi IA 2025-2026", page_icon="📊", layout="wide")
@@ -59,7 +62,8 @@ for field, label in FILTERS:
             filtered = filtered[filtered[field].isin(chosen)]
 st.sidebar.caption(f"{len(filtered)} / {len(df)} offres retenues")
 
-tab_home, tab_dash, tab_analysis = st.tabs(["🏠 Accueil", "📊 Dashboard", "🧪 Analyses originales"])
+tab_home, tab_dash, tab_analysis, tab_ai = st.tabs(
+    ["🏠 Accueil", "📊 Dashboard", "🧪 Analyses originales", "🤖 Assistant IA"])
 
 # -------------------------------------------------------------------- accueil
 with tab_home:
@@ -201,3 +205,75 @@ with tab_analysis:
                         "*cause* le salaire. Seules les compétences présentes dans ≥ 10 offres sont affichées.")
     else:
         st.info("Colonnes nécessaires absentes du dataset.")
+
+# ------------------------------------------------------------------ assistant IA
+@st.cache_data(ttl=600, show_spinner=False)
+def llm_status() -> dict:
+    return ag.status()
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def schema_text() -> str:
+    return ag.describe_schema(get_collection(client()))
+
+
+with tab_ai:
+    st.subheader("Assistant IA - posez une question sur les données")
+    st.markdown(
+        "L'assistant traduit votre question en **requête d'agrégation MongoDB**, l'exécute en lecture seule "
+        "sur la base, puis rédige la réponse à partir des résultats réels. La requête est affichée pour "
+        "vérification. Il travaille sur **toute la collection** (les filtres de la barre latérale ne "
+        "s'appliquent pas ici)."
+    )
+    info = llm_status()
+    where = "local, conteneur `ollama`" if info["provider"] == "ollama" else "en ligne, OpenRouter"
+    if info["ok"]:
+        st.success(f"Modèle **{info['model']}** prêt ({where}).")
+    else:
+        st.warning(
+            f"Modèle **{info['model']}** non disponible ({where}). {info['detail']}\n\n"
+            "Mode local : `COMPOSE_PROFILES=ia` dans `.env`, puis suivre le téléchargement du modèle avec "
+            "`docker compose logs -f ollama-pull`. Mode en ligne : renseigner `OPENROUTER_API_KEY` dans `.env`."
+        )
+        if st.button("Revérifier le modèle"):
+            llm_status.clear()
+            st.rerun()
+
+    st.caption("Exemples de questions :")
+    examples = [
+        "Quel est le salaire moyen par niveau d'expérience ?",
+        "Quels sont les 5 pays qui paient le mieux les Data Scientists ?",
+        "Quelles compétences reviennent le plus dans les rôles LLM ?",
+        "Combien d'offres en Fully Remote en France ?",
+    ]
+    for col, ex in zip(st.columns(len(examples)), examples):
+        if col.button(ex, use_container_width=True):
+            st.session_state["ai_question"] = ex
+
+    with st.form("ai_form"):
+        question = st.text_input("Votre question", key="ai_question",
+                                 placeholder="Ex. : Quel secteur paie le mieux les postes Lead ?")
+        submitted = st.form_submit_button("Demander", disabled=not info["ok"])
+
+    if submitted and question.strip():
+        with st.spinner("Le modèle réfléchit… (en local sur CPU : de 30 s à 2 min)"):
+            try:
+                res = ag.ask(get_collection(client()), question.strip(), schema_text())
+            except ag.AgentError as exc:
+                res = {"answer": "", "error": str(exc), "pipeline": None, "rows": [], "explication": ""}
+        st.session_state.setdefault("ai_history", []).insert(0, {"q": question.strip(), **res})
+
+    for item in st.session_state.get("ai_history", []):
+        with st.chat_message("user"):
+            st.write(item["q"])
+        with st.chat_message("assistant"):
+            if item["answer"]:
+                st.markdown(item["answer"])
+            if item.get("error"):
+                st.error(item["error"])
+            if item.get("pipeline"):
+                with st.expander("Voir la requête MongoDB et les résultats bruts"):
+                    if item.get("explication"):
+                        st.caption(item["explication"])
+                    st.code(json.dumps(item["pipeline"], ensure_ascii=False, indent=2), language="json")
+                    st.dataframe(pd.DataFrame(item["rows"]), use_container_width=True)

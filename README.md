@@ -40,12 +40,37 @@ docker compose up -d --build
 `docker compose down` puis `docker compose up -d` : le dashboard affiche toujours les offres
 (volume nommé `mongo_data`). Seul `down -v` efface les données.
 
+## Assistant IA (questions en langage naturel)
+
+L'onglet **🤖 Assistant IA** répond en français à des questions sur les données
+(« Quel est le salaire moyen par niveau d'expérience ? »). Le modèle traduit la question en
+pipeline d'agrégation MongoDB, l'application le vérifie (lecture seule, opérateurs autorisés),
+l'exécute, puis le modèle rédige la réponse à partir des résultats réels. La requête est affichée.
+Code : `app/agent.py` (bibliothèque standard Python uniquement, aucune dépendance ajoutée).
+
+**Mode local, gratuit (par défaut)** : le profil `ia` (`COMPOSE_PROFILES=ia` dans `.env`) démarre
+un conteneur **Ollama** et télécharge le modèle `qwen2.5:3b` (≈ 2 Go, une seule fois, conservé dans
+le volume `ollama_models`). Fonctionne sur CPU ; une réponse prend de 30 s à 2 min.
+
+```bash
+docker compose up -d --build
+docker compose logs -f ollama-pull        # suivre le téléchargement du modèle
+```
+
+PC peu puissant : `OLLAMA_MODEL=qwen2.5:1.5b`. Sans IA : vider `COMPOSE_PROFILES` (le reste du projet
+fonctionne normalement).
+
+**Mode en ligne, gratuit** : créer une clé sur https://openrouter.ai/keys, puis dans `.env`
+`OPENROUTER_API_KEY=sk-or-...` (le modèle `openrouter/free` choisit un modèle gratuit disponible).
+Ollama devient inutile. Ne jamais committer la clé.
+
 ## Structure du projet
 ```
 docker_project_4A/
 ├── app/                       # Image applicative (Streamlit)
 │   ├── app.py                 # Dashboard : KPI, filtres, graphiques, analyses
 │   ├── db.py                  # Connexion MongoDB (via variables d'environnement)
+│   ├── agent.py               # Assistant IA (Ollama local ou OpenRouter gratuit)
 │   ├── import_data.py         # Import CSV -> MongoDB (nettoyage, idempotent)
 │   ├── requirements.txt       # Dépendances Python
 │   ├── Dockerfile             # Construction de l'image de l'application
@@ -57,7 +82,7 @@ docker_project_4A/
 │       └── 01_init.js         # Collection + index unique (1er démarrage mongo)
 ├── rapport/
 │   └── Trame_Rapport.md       # Trame du rapport PDF
-├── compose.yaml               # Orchestration des services : mongo, importer, app
+├── compose.yaml               # Orchestration : mongo, importer, app (+ ollama, profil « ia »)
 ├── .env.example               # Variables d'environnement (sans secret réel)
 ├── .gitignore
 └── README.md
