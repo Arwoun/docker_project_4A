@@ -13,7 +13,8 @@ import agent as ag
 import ui
 from db import get_client, get_collection
 
-st.set_page_config(page_title="Marché de l'emploi IA 2025-2026", page_icon="📊", layout="wide")
+st.set_page_config(page_title="Marché de l'emploi IA 2025-2026", page_icon="📊", layout="wide",
+                   initial_sidebar_state="collapsed")
 ui.apply_theme()
 
 FILTERS = [  # (champ Mongo, libellé)
@@ -61,26 +62,49 @@ if df.empty:
             "Relancez l'import avec docker compose run --rm importer.")
     st.stop()
 
-# ------------------------------------------------------------------ filtres
-with st.sidebar:
-    st.markdown("### Filtres")
-    filtered = df.copy()
-    for field, label in FILTERS:
-        if field in df.columns:
-            options = sorted(df[field].dropna().unique())
-            chosen = st.multiselect(label, options, placeholder="Tous")
-            if chosen:
-                filtered = filtered[filtered[field].isin(chosen)]
-    share = len(filtered) / len(df)
-    st.markdown(f'<p class="note"><b style="color:#1D1D1F">{len(filtered)}</b> offres sur {len(df)} '
-                f'({share:.0%})</p>', unsafe_allow_html=True)
-    st.progress(share)
+# ------------------------------------------------- navigation et barre de filtres
+PAGES = ["Vue d'ensemble", "Tableau de bord", "Analyses", "Assistant"]
+page = st.radio("Navigation", PAGES, horizontal=True, label_visibility="collapsed", key="page")
 
-tab_home, tab_dash, tab_analysis, tab_ai = st.tabs(
-    ["Vue d'ensemble", "Tableau de bord", "Analyses", "Assistant"])
+
+def reset_filters() -> None:
+    for field, _ in FILTERS:
+        st.session_state[f"f_{field}"] = []
+        st.session_state[f"keep_{field}"] = []
+
+
+def filter_bar(data: pd.DataFrame) -> pd.DataFrame:
+    """Barre de filtres horizontale (carte blanche en haut des pages Tableau de bord et Analyses).
+
+    Streamlit efface l'état d'un widget quand sa page n'est pas affichée : les choix sont
+    recopiés dans session_state["keep_..."] et restaurés au retour sur la page.
+    """
+    fields = [(f, lbl) for f, lbl in FILTERS if f in data.columns]
+    out = data
+    for field, _ in fields:  # restauration + calcul du résultat avant d'afficher le compteur
+        key = f"f_{field}"
+        if key not in st.session_state:
+            st.session_state[key] = st.session_state.get(f"keep_{field}", [])
+        if st.session_state[key]:
+            out = out[out[field].isin(st.session_state[key])]
+    active = sum(bool(st.session_state[f"f_{f}"]) for f, _ in fields)
+    detail = (f"{active} filtre{'s' if active > 1 else ''} actif{'s' if active > 1 else ''}"
+              if active else "aucun filtre, toutes les offres")
+
+    with st.container(border=True):
+        ui.card_header("Filtres", f"{len(out)} offres sur {len(data)} · {detail}")
+        cols = st.columns([1] * len(fields) + [0.8], vertical_alignment="bottom")
+        for col, (field, label) in zip(cols, fields):
+            chosen = col.multiselect(label, sorted(data[field].dropna().unique()),
+                                     key=f"f_{field}", placeholder="Tous")
+            st.session_state[f"keep_{field}"] = chosen
+        cols[-1].button("Réinitialiser", on_click=reset_filters, disabled=not active,
+                        use_container_width=True)
+    return out
+
 
 # -------------------------------------------------------------------- accueil
-with tab_home:
+if page == PAGES[0]:
     ui.hero("Projet Docker 4A",
             "Le marché de l'emploi en IA.",
             "1 500 offres d'emploi analysées, servies par MongoDB et explorées dans une application "
@@ -101,17 +125,16 @@ with tab_home:
         with st.expander("Aperçu des données"):
             st.dataframe(df.head(50), use_container_width=True, hide_index=True)
 
-if filtered.empty:
-    for t in (tab_dash, tab_analysis):
-        with t:
-            ui.hero("Filtres", "Aucune offre.", "Aucune offre ne correspond aux filtres sélectionnés.")
-    st.stop()
-
-sal = filtered.get("annual_salary_usd")
+if page in (PAGES[1], PAGES[2]):
+    filtered = filter_bar(df)
+    if filtered.empty:
+        ui.hero("Filtres", "Aucune offre.", "Aucune offre ne correspond aux filtres sélectionnés.")
+        st.stop()
+    sal = filtered.get("annual_salary_usd")
 
 # ------------------------------------------------------------------ dashboard
-with tab_dash:
-    ui.section("Tableau de bord", f"{len(filtered)} offres retenues avec les filtres actuels.")
+if page == PAGES[1]:
+    ui.section("Tableau de bord", "Indicateurs et graphiques recalculés à chaque changement de filtre.")
     ui.kpis([
         ("Offres disponibles", fmt(len(filtered)), f"{len(filtered) / len(df):.0%} du dataset"),
         ("Salaire moyen", k(sal.mean()) if sal is not None else "n/a", "annuel, en dollars", True),
@@ -142,6 +165,8 @@ with tab_dash:
             fig = px.bar(g, x="country", y="annual_salary_usd",
                          labels={"annual_salary_usd": "Salaire moyen (USD)", "country": ""})
             fig.update_traces(marker_color=[ui.BLUE] + ["#C7DDF6"] * (len(g) - 1))
+            if len(g) < 5:  # peu de pays filtrés : barres fines plutôt qu'un bloc pleine largeur
+                fig.update_traces(width=0.35)
             ui.chart(fig)
 
     left, right = st.columns(2, gap="medium")
@@ -202,7 +227,7 @@ with tab_dash:
         ui.kpis(items)
 
 # ------------------------------------------------------------ analyses originales
-with tab_analysis:
+if page == PAGES[2]:
     ui.section("Analyses", "Deux questions originales, avec une lecture prudente des résultats.")
 
     with st.container(border=True):
@@ -253,7 +278,7 @@ def schema_text() -> str:
     return ag.describe_schema(get_collection(client()))
 
 
-with tab_ai:
+if page == PAGES[3]:
     ui.hero("Assistant", "Posez une question.",
             "L'assistant traduit votre question en requête MongoDB, l'exécute en lecture seule, "
             "puis répond à partir des résultats réels.")

@@ -41,19 +41,34 @@ html, body, [class*="css"], .stApp, .stMarkdown, button, input, textarea, select
 h1, h2, h3, h4 {{ color: {INK}; letter-spacing: -0.022em; font-weight: 600 !important; }}
 p, li {{ color: {INK}; }}
 
-/* Barre latérale : verre dépoli */
-[data-testid="stSidebar"] {{
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: saturate(180%) blur(20px);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  border-right: 1px solid {LINE};
+/* Pas de barre latérale : les filtres sont dans une barre en haut des pages */
+[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"] {{ display: none !important; }}
+
+/* Menus de sélection (barre de filtres) */
+[data-testid="stMultiSelect"] label p {{ font-size: 0.78rem; font-weight: 500; color: {GREY}; }}
+[data-testid="stMultiSelect"] [data-baseweb="select"] > div {{
+  background: {BG}; border: 1px solid transparent; border-radius: 10px; min-height: 40px;
 }}
-[data-testid="stSidebar"] label p {{ font-size: 0.8rem; font-weight: 500; color: {GREY}; }}
-[data-testid="stSidebar"] [data-baseweb="select"] > div {{
-  background: {BG}; border: none; border-radius: 10px; min-height: 40px;
-}}
+[data-testid="stMultiSelect"] [data-baseweb="select"] > div:focus-within {{ border-color: {BLUE}; background: #fff; }}
 [data-baseweb="tag"] {{ background: {BLUE} !important; border-radius: 999px !important; }}
 [data-baseweb="tag"] span {{ color: #fff !important; }}
+[data-baseweb="tag"] {{ max-width: 100% !important; }}
+[data-baseweb="tag"] span[title] {{ max-width: 140px; }}
+
+/* Navigation : boutons radio affichés en contrôle segmenté */
+[data-testid="stRadio"] > div[role="radiogroup"] {{
+  gap: 2px; background: #E8E8ED; padding: 3px; border-radius: 12px; width: fit-content;
+  margin: 0 auto 1.4rem auto; flex-wrap: nowrap;
+}}
+[data-testid="stRadio"] label[data-baseweb="radio"] {{
+  margin: 0; padding: 7px 18px; border-radius: 9px; cursor: pointer; transition: background .15s ease;
+}}
+[data-testid="stRadio"] label[data-baseweb="radio"] > div:first-child {{ display: none; }}
+[data-testid="stRadio"] label[data-baseweb="radio"] p {{ font-size: .9rem; font-weight: 500; color: {INK}; }}
+[data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) {{
+  background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 1px 1px rgba(0,0,0,.04);
+}}
+[data-testid="stRadio"] {{ display: flex; justify-content: center; }}
 
 /* Onglets : contrôle segmenté */
 .stTabs [data-baseweb="tab-list"] {{
